@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Van Gölü: Yedi Fener</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya-sans@5.2.5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya-sans@5.2.5/700.css">
+<style>
+  :root { --yazi: #e9edf2; --soluk: #a9b6c6; --isik: #ffc15e; --gece: #050a14; --kenar: clamp(18px, 3vw, 44px); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--gece); color: var(--yazi);
+    font: 500 18px/1.35 "Alegreya Sans", "Segoe UI", "Noto Sans", sans-serif; font-variant-numeric: lining-nums; }
+  canvas { display: block; }
+  body > canvas { transition: opacity 1.4s; }
+  [data-ekran="yukleniyor"] > canvas { opacity: 0; }
+  #ortam { position: fixed; inset: 0; pointer-events: none; }
+  #korku, #karartma { position: absolute; inset: 0; opacity: 0; }
+  #korku { background: radial-gradient(ellipse at center, transparent 45%, rgba(2,5,12,.85) 100%); }
+  #karartma { background: #02050c; }
+
+  /* oyun: üstte pusula, sol altta fenerler ve hedef, sağ altta tuşlar */
+  /* bütün ölçüler em: büyük ekranda yazılar da büyür, uzaktan okunur */
+  #gosterge { position: absolute; inset: 0; font-size: clamp(18px, 1.3vw, 34px); text-shadow: 0 1px 6px rgba(2,6,14,.95), 0 0 2px rgba(2,6,14,.8); }
+  #pusula, #durumum, #tuslar, #altyazi { opacity: 0; transition: opacity .7s; }
+  [data-ekran="oyun"] :is(#pusula, #durumum, #tuslar), [data-ekran="acilis"] #tuslar { opacity: 1; }
+  [data-ekran="durak"] #altyazi { opacity: 0 !important; }
+  #pusula { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: min(36em, 78vw); height: 3.9em; }
+  #durumum { position: absolute; left: var(--kenar); bottom: var(--kenar); max-width: min(21em, 46vw); }
+  #hedef { font-size: 1.25em; line-height: 1.25; margin-top: .45em; min-height: 1.35em; text-wrap: balance; }
+  .fenerler { display: flex; gap: .4em; }
+  .fenerler svg { width: 1.1em; height: 1.77em; overflow: visible; }
+  .fenerler path { fill: none; stroke: var(--soluk); stroke-width: 1.2; stroke-linejoin: round; }
+  .fenerler .demir { fill: var(--soluk); stroke: none; }
+  .fenerler .alev { fill: var(--isik); stroke: none; transform-origin: 50% 26px; transform: scaleY(var(--pay, 0));
+    filter: drop-shadow(0 0 5px rgba(255,170,60,.9)); }
+  .fenerler .cam { fill: none; }
+  #tuslar { position: absolute; right: var(--kenar); bottom: var(--kenar); display: grid; gap: .4em; justify-items: end; }
+  #tuslar div { display: flex; align-items: center; gap: .55em; }
+  #tuslar b { display: flex; gap: 3px; }
+  kbd { font: 700 .9em/1 "Alegreya Sans", "Segoe UI", "Noto Sans", sans-serif; min-width: 1.65em; height: 1.65em; padding: 0 .4em;
+    display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(233,237,242,.6); border-radius: 4px;
+    background: rgba(5,10,20,.5); text-shadow: none; }
+  kbd svg { width: .7em; height: .7em; fill: currentColor; }
+  [data-ad="yak"] kbd { border-color: var(--isik); color: #fff;
+    background: linear-gradient(90deg, rgba(201,126,24,.95) calc(var(--pay, 0) * 100%), rgba(5,10,20,.5) 0); }
+  #altyazi { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); width: min(900px, 84vw); text-align: center;
+    font-size: clamp(24px, 2.6vw, 58px); text-wrap: balance; }
+
+  /* başlangıç, duraklatma ve bitiş */
+  #ekran { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end;
+    padding: 0 clamp(24px, 7vw, 120px) clamp(36px, 12vh, 130px); visibility: hidden; opacity: 0; transition: opacity .7s, visibility .7s;
+    background: linear-gradient(75deg, rgba(3,8,18,.78), rgba(3,8,18,.32) 42%, transparent 66%); }
+  :is([data-ekran="yukleniyor"], [data-ekran="menu"], [data-ekran="durak"], [data-ekran="bitis"]) #ekran { visibility: visible; opacity: 1; }
+  [data-ekran="durak"] #ekran { background: rgba(3,8,18,.66); }
+  h1 { font-size: clamp(36px, min(8.4vw, 15vh), 116px); font-weight: 500; line-height: .96; letter-spacing: -.015em; white-space: pre-line;
+    text-shadow: 0 2px 30px rgba(3,8,18,.6); }
+  #sonFenerler { display: none; gap: 14px; margin-top: min(26px, 4vh); }
+  #sonFenerler svg { width: auto; height: min(54px, 11vh); }
+  [data-ekran="bitis"] #sonFenerler { display: flex; }
+  #metin { font-size: clamp(22px, 1.6vw, 36px); margin-top: min(18px, 3vh); max-width: 34em; }
+  #metin:empty { display: none; }
+  button { margin-top: min(30px, 5vh); font: inherit; font-weight: 700; font-size: clamp(22px, 1.6vw, 36px); line-height: 1; padding: .68em 1.36em .73em; cursor: pointer;
+    background: var(--isik); color: #1c1203; border: 0; border-radius: 4px; transition: background .2s; }
+  button:hover { background: #ffd48c; }
+  button:focus-visible { outline: 2px solid var(--yazi); outline-offset: 4px; }
+  #dugmeler { display: flex; flex-wrap: wrap; align-items: center; column-gap: .8em; }
+  #tekrar { background: none; color: var(--yazi); }
+  #tekrar:hover { background: rgba(233,237,242,.14); }
+  #tekrar[hidden] { display: none; }
+  /* ayarlar yalnızca başlangıçta ve duraklatınca */
+  #grafik { display: none; align-items: center; margin-top: min(24px, 4vh); border: 0; font-size: clamp(18px, 1.3vw, 30px); line-height: 1; color: var(--soluk); }
+  :is([data-ekran="menu"], [data-ekran="durak"]) #grafik { display: flex; }
+  #grafik legend { float: left; margin-right: .7em; }
+  #grafik label { padding: .45em .7em .5em; border-radius: 4px; cursor: pointer; transition: background .2s; }
+  #grafik label:hover { background: rgba(233,237,242,.14); }
+  #grafik label:has(:checked) { color: var(--isik); box-shadow: inset 0 -2px var(--isik); border-radius: 4px 4px 0 0; }
+  #grafik label:has(:focus-visible) { outline: 2px solid var(--yazi); outline-offset: 2px; }
+  #grafik input { position: absolute; opacity: 0; pointer-events: none; }
+  [data-ekran="yukleniyor"] button { visibility: hidden; }
+  @media (max-width: 620px) {
+    #gosterge { font-size: 16px; }
+    #hedef { font-size: 1.15em; }
+    #durumum .fenerler { gap: .2em; }
+    #sonFenerler { gap: 9px; }
+  }
+</style>
+</head>
+<body data-ekran="yukleniyor">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ok" viewBox="0 0 10 10"><path d="M5 1 9 8H1z"/></symbol></svg>
+<div id="ortam">
+  <div id="korku"></div>
+  <div id="karartma"></div>
+  <div id="gosterge">
+    <canvas id="pusula"></canvas>
+    <div id="durumum"><div id="fenerler" class="fenerler"></div><p id="hedef" role="status"></p></div>
+    <div id="tuslar">
+      <div data-ad="yak" hidden><span></span><b><kbd>Boşluk</kbd></b></div>
+      <div data-ad="yem" hidden><span></span><b><kbd>E</kbd></b></div>
+      <div data-ad="ort" hidden><span></span><b><kbd>F</kbd></b></div>
+      <div data-ad="hizli" hidden><span></span><b><kbd>Shift</kbd></b></div>
+      <div data-ad="kurek" hidden><span></span><b><kbd><svg style="rotate:-90deg"><use href="#ok"/></svg></kbd><kbd><svg><use href="#ok"/></svg></kbd><kbd><svg style="rotate:180deg"><use href="#ok"/></svg></kbd><kbd><svg style="rotate:90deg"><use href="#ok"/></svg></kbd></b></div>
+      <div data-ad="gec" hidden><span></span><b><kbd>Boşluk</kbd></b></div>
+    </div>
+    <p id="altyazi" role="status"></p>
+  </div>
+</div>
+<main id="ekran">
+  <h1 id="baslik">Van Gölü
+Yedi Fener</h1>
+  <div id="sonFenerler" class="fenerler"></div>
+  <p id="metin"></p>
+  <div id="dugmeler"><button id="dugme">Suya açıl</button><button id="tekrar" hidden>Yeniden oyna</button></div>
+  <fieldset id="grafik"><legend>Grafik</legend></fieldset>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"
+  onerror="document.getElementById('metin').textContent='Three.js yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.'"></script>
+<script>var SEVIYE_NO = +new URLSearchParams(location.search).get('seviye') || 1;</script>
+<script src="kurallar.js"></script>
+<script src="grafik.js"></script>
+<script src="doku.js"></script>
+<script src="nefes.js"></script>
+<script src="canavar.js"></script>
+<script src="kayik.js"></script>
+<script src="cevre.js"></script>
+<script src="ufuk.js"></script>
+<script src="yansima.js"></script>
+<script src="sis.js"></script>
+<script src="renk.js"></script>
+<script src="golge.js"></script>
+<script src="firtina.js"></script>
+<script src="kamera.js"></script>
+<script src="arayuz.js"></script>
+<script src="ses/sesler.js"></script>
+<script src="ses.js"></script>
+<script src="oyun.js"></script>
+</body>
+</html>
